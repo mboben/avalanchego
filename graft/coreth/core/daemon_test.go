@@ -12,7 +12,7 @@ import (
 
 	"github.com/holiman/uint256"
 
-	"github.com/ava-labs/avalanchego/graft/coreth/params"
+	"github.com/ava-labs/avalanchego/vms/evm/imp/cchain/cparams"
 	"github.com/ava-labs/libevm/common"
 	"github.com/ava-labs/libevm/core/vm"
 	"github.com/ava-labs/libevm/log"
@@ -87,7 +87,7 @@ func (e *DefaultEVMMock) GetGasLimit() uint64 {
 }
 
 func (e *DefaultEVMMock) GetChainID() *big.Int {
-	return params.FlareChainID
+	return cparams.FlareChainID
 }
 
 func (e *DefaultEVMMock) AddBalance(addr common.Address, amount *uint256.Int) {
@@ -167,7 +167,7 @@ func (e *BadMintReturnSizeEVMMock) GetGasLimit() uint64 {
 }
 
 func (e *BadMintReturnSizeEVMMock) GetChainID() *big.Int {
-	return params.FlareChainID
+	return cparams.FlareChainID
 }
 
 func (e *BadMintReturnSizeEVMMock) AddBalance(addr common.Address, amount *uint256.Int) {
@@ -226,7 +226,7 @@ func (e *BadDaemonCallEVMMock) GetGasLimit() uint64 {
 }
 
 func (e *BadDaemonCallEVMMock) GetChainID() *big.Int {
-	return params.FlareChainID
+	return cparams.FlareChainID
 }
 
 func (e *BadDaemonCallEVMMock) AddBalance(addr common.Address, amount *uint256.Int) {
@@ -328,7 +328,7 @@ func (e *ReturnNilMintRequestEVMMock) GetGasLimit() uint64 {
 }
 
 func (e *ReturnNilMintRequestEVMMock) GetChainID() *big.Int {
-	return params.FlareChainID
+	return cparams.FlareChainID
 }
 
 func (e *ReturnNilMintRequestEVMMock) AddBalance(addr common.Address, amount *uint256.Int) {
@@ -371,7 +371,7 @@ func TestDaemonShouldNotMintMoreThanMax(t *testing.T) {
 		if err, ok := err.(*ErrMaxMintExceeded); !ok {
 			want := &ErrMaxMintExceeded{
 				mintRequest: mintRequest,
-				mintMax:     GetMaximumMintRequest(params.FlareChainID, 0),
+				mintMax:     GetMaximumMintRequest(cparams.FlareChainID, 0),
 			}
 			t.Errorf("got '%s' want '%s'", err.Error(), want.Error())
 		}
@@ -498,37 +498,37 @@ func TestPrioritisedContract(t *testing.T) {
 	ret1[31] = 1
 	data := []byte{0x01, 0x02, 0x03, 0x04, 0x05}
 
-	if IsPrioritisedContractCall(params.FlareChainID, preForkTime, &address, data, nil, initialGas) {
+	if IsPrioritisedContractCall(cparams.FlareChainID, preForkTime, &address, data, nil, initialGas) {
 		t.Errorf("Expected false for wrong address")
 	}
-	if !IsPrioritisedContractCall(params.FlareChainID, preForkTime, &prioritisedFTSOContractAddress, nil, nil, initialGas) {
+	if !IsPrioritisedContractCall(cparams.FlareChainID, preForkTime, &prioritisedFTSOContractAddress, nil, nil, initialGas) {
 		t.Errorf("Expected true for FTSO contract")
 	}
-	if IsPrioritisedContractCall(params.FlareChainID, preForkTime, &prioritisedSubmitterContractAddress, data, ret1[:], initialGas) {
+	if IsPrioritisedContractCall(cparams.FlareChainID, preForkTime, &prioritisedSubmitterContractAddress, data, ret1[:], initialGas) {
 		t.Errorf("Expected false for submitter contract before activation")
 	}
-	if !IsPrioritisedContractCall(params.FlareChainID, postForkTime, &prioritisedSubmitterContractAddress, data, ret1[:], initialGas) {
+	if !IsPrioritisedContractCall(cparams.FlareChainID, postForkTime, &prioritisedSubmitterContractAddress, data, ret1[:], initialGas) {
 		t.Errorf("Expected true for submitter contract after activation")
 	}
-	if IsPrioritisedContractCall(params.FlareChainID, postForkTime, &prioritisedSubmitterContractAddress, data, ret0[:], initialGas) {
+	if IsPrioritisedContractCall(cparams.FlareChainID, postForkTime, &prioritisedSubmitterContractAddress, data, ret0[:], initialGas) {
 		t.Errorf("Expected false for submitter contract with wrong return value")
 	}
-	if IsPrioritisedContractCall(params.FlareChainID, postForkTime, &prioritisedSubmitterContractAddress, data, nil, initialGas) {
+	if IsPrioritisedContractCall(cparams.FlareChainID, postForkTime, &prioritisedSubmitterContractAddress, data, nil, initialGas) {
 		t.Errorf("Expected false for submitter contract with no return value")
 	}
-	if IsPrioritisedContractCall(params.FlareChainID, postPrefixForkTime, &prioritisedSubmitterContractAddress, data, ret1[:], initialGas) {
+	if IsPrioritisedContractCall(cparams.FlareChainID, postPrefixForkTime, &prioritisedSubmitterContractAddress, data, ret1[:], initialGas) {
 		t.Errorf("Expected false for submitter contract after prefix activation with wrong data")
 	}
-	if !IsPrioritisedContractCall(params.FlareChainID, postPrefixForkTime, &prioritisedSubmitterContractAddress, []byte{0xe1, 0xb1, 0x57, 0xe7, 0x00, 0x00}, ret1[:], initialGas) {
+	if !IsPrioritisedContractCall(cparams.FlareChainID, postPrefixForkTime, &prioritisedSubmitterContractAddress, []byte{0xe1, 0xb1, 0x57, 0xe7, 0x00, 0x00}, ret1[:], initialGas) {
 		t.Errorf("Expected true for submitter contract after prefix activation with correct data")
 	}
-	if IsPrioritisedContractCall(params.FlareChainID, postPrefixForkTime, &prioritisedSubmitterContractAddress, make([]byte, prioritisedCallDataCap+1), ret1[:], initialGas) {
+	if IsPrioritisedContractCall(cparams.FlareChainID, postPrefixForkTime, &prioritisedSubmitterContractAddress, make([]byte, prioritisedCallDataCap+1), ret1[:], initialGas) {
 		t.Errorf("Expected false for submitter contract after prefix activation with too long data")
 	}
-	if IsPrioritisedContractCall(params.FlareChainID, postPrefixForkTime, &prioritisedFTSOContractAddress, data, nil, initialGas) {
+	if IsPrioritisedContractCall(cparams.FlareChainID, postPrefixForkTime, &prioritisedFTSOContractAddress, data, nil, initialGas) {
 		t.Errorf("Expected false for FTSO contract after prefix activation with wrong data")
 	}
-	if !IsPrioritisedContractCall(params.FlareChainID, postPrefixForkTime, &prioritisedFTSOContractAddress, []byte{0x8f, 0xc6, 0xf6, 0x67, 0x05}, nil, initialGas) {
+	if !IsPrioritisedContractCall(cparams.FlareChainID, postPrefixForkTime, &prioritisedFTSOContractAddress, []byte{0x8f, 0xc6, 0xf6, 0x67, 0x05}, nil, initialGas) {
 		t.Errorf("Expected true for FTSO contract after prefix activation with correct data")
 	}
 }
@@ -554,8 +554,8 @@ func TestPrioritisedContractGasLimitCapSongbirdNetworks(t *testing.T) {
 		chainID    *big.Int
 		activation uint64
 	}{
-		{"songbird", params.SongbirdChainID, prioritisedGasLimitCapActivationTimeSongbird},
-		{"coston", params.CostonChainID, prioritisedGasLimitCapActivationTimeCoston},
+		{"songbird", cparams.SongbirdChainID, prioritisedGasLimitCapActivationTimeSongbird},
+		{"coston", cparams.CostonChainID, prioritisedGasLimitCapActivationTimeCoston},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			for _, blockTime := range []uint64{test.activation - 1, test.activation} {
@@ -593,7 +593,7 @@ func TestPrioritisedContractGasLimitCapSongbirdNetworks(t *testing.T) {
 	// whitelisted).
 	flareFTSOData := []byte{0x8f, 0xc6, 0xf6, 0x67, 0x05} // submitHash selector (Flare networks)
 	blockTime := uint64(time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC).Unix())
-	for _, chainID := range []*big.Int{params.FlareChainID, params.CostwoChainID} {
+	for _, chainID := range []*big.Int{cparams.FlareChainID, cparams.CostwoChainID} {
 		if IsPrioritisedContractCall(chainID, blockTime, &prioritisedFTSOContractAddress, flareFTSOData, nil, prioritisedMaxGasLimit+1) {
 			t.Errorf("chain %s: expected false for Flare FTSO call with gas limit %d", chainID, prioritisedMaxGasLimit+1)
 		}
@@ -604,7 +604,7 @@ func TestPrioritisedContractGasLimitCapSongbirdNetworks(t *testing.T) {
 
 	// The local networks define no FTSO prefixes, so no call to the FTSO
 	// contract is prioritised there at any block time above zero.
-	for _, chainID := range []*big.Int{params.LocalChainID, params.LocalFlareChainID} {
+	for _, chainID := range []*big.Int{cparams.LocalChainID, cparams.LocalFlareChainID} {
 		for _, data := range [][]byte{ftsoData, ftsoRevealData, flareFTSOData} {
 			for _, localTime := range []uint64{1, blockTime} {
 				if IsPrioritisedContractCall(chainID, localTime, &prioritisedFTSOContractAddress, data, nil, 100_000) {

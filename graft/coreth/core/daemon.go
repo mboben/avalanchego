@@ -13,8 +13,8 @@ import (
 
 	safemath "github.com/ava-labs/avalanchego/utils/math"
 
-	"github.com/ava-labs/avalanchego/graft/coreth/params"
 	"github.com/ava-labs/avalanchego/graft/evm/utils"
+	"github.com/ava-labs/avalanchego/vms/evm/imp/cchain/cparams"
 	"github.com/ava-labs/libevm/common"
 	"github.com/ava-labs/libevm/core/vm"
 	"github.com/ava-labs/libevm/log"
@@ -107,7 +107,7 @@ var (
 		submitterDataPrefixes: [][4]byte{},
 		ftsoDataPrefixes:      [][4]byte{},
 	}).
-		AddValue(params.FlareChainID, &prioritisedParams{
+		AddValue(cparams.FlareChainID, &prioritisedParams{
 			submitterActivationTime:  submitterContractActivationTimeFlare,
 			submitterAddress:         prioritisedSubmitterContractAddress,
 			maxGasLimit:              prioritisedMaxGasLimit,
@@ -115,7 +115,7 @@ var (
 			submitterDataPrefixes:    submitterDataPrefixes,
 			ftsoDataPrefixes:         prioritisedFTSOContractDataPrefixesFlareNetworks,
 		}).
-		AddValue(params.CostwoChainID, &prioritisedParams{
+		AddValue(cparams.CostwoChainID, &prioritisedParams{
 			submitterActivationTime:  submitterContractActivationTimeCostwo,
 			submitterAddress:         prioritisedSubmitterContractAddress,
 			maxGasLimit:              prioritisedMaxGasLimit,
@@ -123,7 +123,7 @@ var (
 			submitterDataPrefixes:    submitterDataPrefixes,
 			ftsoDataPrefixes:         prioritisedFTSOContractDataPrefixesFlareNetworks,
 		}).
-		AddValue(params.SongbirdChainID, &prioritisedParams{
+		AddValue(cparams.SongbirdChainID, &prioritisedParams{
 			submitterActivationTime:   submitterContractActivationTimeSongbird,
 			submitterAddress:          prioritisedSubmitterContractAddress,
 			maxGasLimit:               math.MaxUint64,
@@ -132,7 +132,7 @@ var (
 			ftsoDataPrefixes:          prioritisedFTSOContractDataPrefixesSongbirdNetworks,
 			gasLimitCapActivationTime: prioritisedGasLimitCapActivationTimeSongbird,
 		}).
-		AddValue(params.CostonChainID, &prioritisedParams{
+		AddValue(cparams.CostonChainID, &prioritisedParams{
 			submitterActivationTime:   submitterContractActivationTimeCoston,
 			submitterAddress:          prioritisedSubmitterContractAddress,
 			maxGasLimit:               math.MaxUint64,
@@ -141,13 +141,13 @@ var (
 			ftsoDataPrefixes:          prioritisedFTSOContractDataPrefixesSongbirdNetworks,
 			gasLimitCapActivationTime: prioritisedGasLimitCapActivationTimeCoston,
 		}).
-		AddValue(params.LocalFlareChainID, &prioritisedParams{
+		AddValue(cparams.LocalFlareChainID, &prioritisedParams{
 			submitterAddress:      prioritisedSubmitterContractAddressEnv,
 			maxGasLimit:           prioritisedMaxGasLimit,
 			submitterDataPrefixes: [][4]byte{},
 			ftsoDataPrefixes:      [][4]byte{},
 		}).
-		AddValue(params.LocalChainID, &prioritisedParams{
+		AddValue(cparams.LocalChainID, &prioritisedParams{
 			submitterAddress:      prioritisedSubmitterContractAddressEnv,
 			maxGasLimit:           math.MaxUint64,
 			submitterDataPrefixes: [][4]byte{},
@@ -243,7 +243,7 @@ func PrioritisedGasLimitCapActivationTime(chainID *big.Int) uint64 {
 func GetMaximumMintRequest(chainID *big.Int, blockTime uint64) *uint256.Int {
 	maxRequest := new(uint256.Int)
 	switch {
-	case chainID.Cmp(params.FlareChainID) == 0 || chainID.Cmp(params.CostwoChainID) == 0 || chainID.Cmp(params.LocalFlareChainID) == 0:
+	case chainID.Cmp(cparams.FlareChainID) == 0 || chainID.Cmp(cparams.CostwoChainID) == 0 || chainID.Cmp(cparams.LocalFlareChainID) == 0:
 		maxRequest.SetFromDecimal("60000000000000000000000000") // we ignore error, the number fits into uint256
 	default: // Songbird, Coston
 		maxRequest.SetFromDecimal("50000000000000000000000000") // we ignore error, the number fits into uint256

@@ -20,6 +20,7 @@ import (
 	"github.com/ava-labs/avalanchego/snow/engine/snowman/block"
 	"github.com/ava-labs/avalanchego/snow/engine/snowman/block/blockmock"
 	"github.com/ava-labs/avalanchego/snow/validators/validatorsmock"
+	"github.com/ava-labs/avalanchego/upgrade"
 	"github.com/ava-labs/avalanchego/upgrade/upgradetest"
 	"github.com/ava-labs/avalanchego/utils/logging"
 	"github.com/ava-labs/avalanchego/vms/proposervm/proposer"
@@ -67,7 +68,7 @@ func TestBuildChildContextCarriesProposerPChainHeight(t *testing.T) {
 
 	vm := &VM{
 		Config: Config{
-			Upgrades:          upgradetest.GetConfig(upgradetest.Latest), // Granite active
+			Upgrades:          upgradetest.GetConfig(upgrade.Latest), // Granite active
 			StakingCertLeaf:   pTestCert,
 			StakingLeafSigner: pTestSigner,
 			Registerer:        prometheus.NewRegistry(),
@@ -125,7 +126,7 @@ func (b *contextRecordingBlock) VerifyWithContext(ctx context.Context, blockCtx 
 func TestVerifyChildContextCarriesProposerPChainHeight(t *testing.T) {
 	require := require.New(t)
 
-	coreVM, valState, proVM, _ := initTestProposerVM(t, upgradetest.Latest, 0)
+	coreVM, valState, proVM, _ := initTestProposerVM(t, upgrade.Latest, 0)
 	defer func() {
 		require.NoError(proVM.Shutdown(t.Context()))
 	}()

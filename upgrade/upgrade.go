@@ -6,10 +6,38 @@ package upgrade
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/ava-labs/avalanchego/ids"
 	"github.com/ava-labs/avalanchego/utils/constants"
+)
+
+//go:generate go run golang.org/x/tools/cmd/stringer -type=Upgrade -output upgrade_string.gen.go
+
+// Upgrade is an enum of all the major network upgrades.
+type Upgrade int
+
+const (
+	NoUpgrades Upgrade = iota
+	ApricotPhase1
+	ApricotPhase2
+	ApricotPhase3
+	ApricotPhase4
+	ApricotPhase5
+	ApricotPhasePre6
+	ApricotPhase6
+	ApricotPhasePost6
+	Banff
+	Cortina
+	Durango
+	Etna
+	Fortuna
+	Granite
+	Helicon
+	Igloo
+
+	Latest Upgrade = iota - 1
 )
 
 var (
@@ -240,18 +268,13 @@ type Config struct {
 	// When adding a new upgrade, follow new_upgrade_checklist.md.
 }
 
-func (c *Config) Validate() error {
-	upgrades := []time.Time{
+func (c *Config) times() []time.Time {
+	return []time.Time{
 		c.ApricotPhase1Time,
 		c.ApricotPhase2Time,
 		c.ApricotPhase3Time,
 		c.ApricotPhase4Time,
 		c.ApricotPhase5Time,
-	}
-	if !c.SongbirdTransitionTime.IsZero() {
-		upgrades = append(upgrades, c.SongbirdTransitionTime)
-	}
-	upgrades = append(upgrades,
 		c.ApricotPhasePre6Time,
 		c.ApricotPhase6Time,
 		c.ApricotPhasePost6Time,
@@ -263,7 +286,17 @@ func (c *Config) Validate() error {
 		c.GraniteTime,
 		c.HeliconTime,
 		c.IglooTime,
-	)
+	}
+}
+
+func (c *Config) Validate() error {
+	upgrades := c.times()
+	// Flare: networks that schedule the Songbird transition have it between
+	// Apricot Phase 5 and Apricot Phase Pre-6. times() stays upstream's list
+	// (entry i is Upgrade i+1), so the transition is only inserted here.
+	if !c.SongbirdTransitionTime.IsZero() {
+		upgrades = slices.Insert(upgrades, int(ApricotPhase5), c.SongbirdTransitionTime)
+	}
 	for i := 0; i < len(upgrades)-1; i++ {
 		if upgrades[i].After(upgrades[i+1]) {
 			return fmt.Errorf("%w: upgrade %d (%s) is after upgrade %d (%s)",

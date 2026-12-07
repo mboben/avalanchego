@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ava-labs/avalanchego/graft/coreth/params"
+	"github.com/ava-labs/avalanchego/vms/evm/imp/cchain/cparams"
 )
 
 // TestNewTimelockIsPermittedCostwo checks each new timelock update
 // with permitted values and non-permitted values for the Costwo chainID
 func TestNewTimelockIsPermittedCostwo(t *testing.T) {
 
-	chainID := params.CostwoChainID
+	chainID := cparams.CostwoChainID
 
 	// ====================================================================================
 	// Test Case #1 --- timelock: 3600 seconds, valid from: September 8th, 2022 to present
@@ -62,7 +62,7 @@ func TestNewTimelockIsPermittedCostwo(t *testing.T) {
 // with permitted values and non-permitted values for the Flare chainID
 func TestNewTimelockIsPermittedFlare(t *testing.T) {
 
-	chainID := params.FlareChainID
+	chainID := cparams.FlareChainID
 
 	// ====================================================================================
 	// Test Case #1 --- timelock: 3600 seconds, valid from: September 9th, 2022 to present

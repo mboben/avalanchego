@@ -12,6 +12,7 @@ import (
 
 	"github.com/ava-labs/avalanchego/ids"
 	"github.com/ava-labs/avalanchego/snow/pchain"
+	"github.com/ava-labs/avalanchego/upgrade"
 	"github.com/ava-labs/avalanchego/upgrade/upgradetest"
 	"github.com/ava-labs/avalanchego/utils/constants"
 	"github.com/ava-labs/avalanchego/utils/crypto/bls/signer/localsigner"
@@ -27,7 +28,7 @@ import (
 // TestNewPChainReaderBeforeInitialize mirrors chains/manager, which wires the
 // reader while creating the P-chain, before the VM is initialized.
 func TestNewPChainReaderBeforeInitialize(t *testing.T) {
-	vm := &VM{Internal: config.Internal{UpgradeConfig: upgradetest.GetConfig(upgradetest.Latest)}}
+	vm := &VM{Internal: config.Internal{UpgradeConfig: upgradetest.GetConfig(upgrade.Latest)}}
 	require.NotNil(t, vm.NewPChainReader(&sync.Mutex{}))
 }
 
@@ -36,7 +37,7 @@ func TestNewPChainReaderBeforeInitialize(t *testing.T) {
 // genesis-funded inputs.
 func TestPChainReaderOverVM(t *testing.T) {
 	require := require.New(t)
-	vm, _, _ := defaultVM(t, upgradetest.Latest)
+	vm, _, _ := defaultVM(t, upgrade.Latest)
 	vm.ctx.Lock.Lock()
 	defer vm.ctx.Lock.Unlock()
 

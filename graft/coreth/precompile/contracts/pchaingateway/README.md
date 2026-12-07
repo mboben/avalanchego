@@ -2,7 +2,7 @@
 
 Address: `0x0300000000000000000000000000000000000000` · interface:
 [`pchaingatewaybindings/IPChainGateway.sol`](pchaingatewaybindings/IPChainGateway.sol) · active from the Helicon
-upgrade on the SAE C-chain (`vms/saevm/cchain`).
+upgrade on the SAE C-chain (`vms/evm/imp/cchain`).
 
 The gateway lets contracts **pull** accepted P-chain blocks and transactions during EVM execution: primary-network
 staking transactions, imports from and exports to the other chains of the primary network, plain P-chain transfers
@@ -185,9 +185,12 @@ alone.
 
 ## Activation
 
-The gateway is dispatched from Helicon on by `graft/coreth/params` (`RulesExtra.PrecompileOverride`, next to upstream's
-Warp-at-Durango case; upstream removed the precompile module registry and the `PrecompileUpgrade` schedule in v1.15.3).
-`vms/saevm/cchain` activates the account at genesis (when Helicon is active at genesis, `genesis.go`) or in
+The gateway is dispatched from Helicon on by `vms/evm/imp/cchain/cparams`: `Rules.PrecompileOverride` looks the
+address up in the precompile set of the current fork, and the Helicon set (`rules_flare.go`) is upstream's Granite set
+plus the gateway. Like Warp it is not one of the `ActivePrecompiles`, so its address is not warm at the start of a
+transaction and the first call pays the cold account access. A DELEGATECALL or CALLCODE to it consumes all gas and
+reverts (upstream's rule for every stateful precompile from Granite on).
+`vms/evm/imp/cchain` activates the account at genesis (when Helicon is active at genesis, `genesis.go`) or in
 `StartExecutingBlock` at the first Helicon block (`hooks.go`). Before Helicon the header carries no `PChainHeight`, so
 nothing is readable.
 

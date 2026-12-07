@@ -11,6 +11,7 @@ import (
 	"github.com/ava-labs/libevm/common/math"
 	"github.com/ava-labs/libevm/core/vm"
 
+	"github.com/ava-labs/avalanchego/graft/coreth/plugin/evm/customtypes"
 	"github.com/ava-labs/avalanchego/graft/coreth/precompile/contract"
 	"github.com/ava-labs/avalanchego/ids"
 	"github.com/ava-labs/avalanchego/snow/pchain"
@@ -20,18 +21,33 @@ import (
 )
 
 // pchainReader returns the P-chain reader of the chain context.
-func pchainReader(accessibleState contract.AccessibleState) (pchain.Reader, error) {
-	snowCtx := accessibleState.GetSnowContext()
+func pchainReader(env contract.Environment) (pchain.Reader, error) {
+	snowCtx := env.SnowContext()
 	if snowCtx == nil || snowCtx.PChainReader == nil {
 		return nil, errPChainReaderUnavailable
 	}
 	return snowCtx.PChainReader, nil
 }
 
+// committedPChainHeight returns the P-chain height committed in the header of
+// the block being executed (HeaderExtra.PChainHeight) and whether it is
+// present. It bounds every read of the gateway.
+func committedPChainHeight(env contract.Environment) (uint64, bool) {
+	header := env.BlockHeader()
+	if header == nil {
+		return 0, false
+	}
+	height := customtypes.GetHeaderExtra(header).PChainHeight
+	if height == nil {
+		return 0, false
+	}
+	return *height, true
+}
+
 // checkBound returns a revert reason unless height is at or below the P-chain
 // height committed in the block header.
-func checkBound(accessibleState contract.AccessibleState, height uint64) (string, bool) {
-	bound, ok := accessibleState.GetBlockContext().PChainHeight()
+func checkBound(env contract.Environment, height uint64) (string, bool) {
+	bound, ok := committedPChainHeight(env)
 	switch {
 	case !ok:
 		return reasonHeightNotCommitted, false
@@ -45,29 +61,28 @@ func checkBound(accessibleState contract.AccessibleState, height uint64) (string
 // readerFailure turns a reader error into an out-of-gas result (the byte
 // charge could not be paid), a revert (caller error) or an execution
 // invalidation (node-local error).
-func readerFailure(accessibleState contract.AccessibleState, remainingGas uint64, err error) ([]byte, uint64, error) {
+func readerFailure(env contract.Environment, err error) ([]byte, error) {
 	if errors.Is(err, vm.ErrOutOfGas) {
-		return nil, 0, vm.ErrOutOfGas
+		env.UseGas(env.Gas()) // the byte charger has already taken it all
+		return nil, vm.ErrOutOfGas
 	}
 	if reason, callerError := readerError(err); callerError {
-		return revert(remainingGas, reason)
+		return revert(reason)
 	}
-	return invalidate(accessibleState, err)
+	return invalidate(env, err)
 }
 
 // byteCharger returns the reader's byte charger: it deducts ByteGas per byte
-// of P-chain data from *remainingGas before the reader parses it, and fails
+// of P-chain data from the call's gas before the reader parses it, and fails
 // with vm.ErrOutOfGas (leaving no gas) when the caller cannot pay.
-func byteCharger(remainingGas *uint64) pchain.ByteCharger {
+func byteCharger(env contract.Environment) pchain.ByteCharger {
 	return func(bytes uint64) error {
 		cost, overflow := math.SafeMul(bytes, ByteGas)
 		if overflow {
-			*remainingGas = 0
+			env.UseGas(env.Gas())
 			return vm.ErrOutOfGas
 		}
-		gas, err := contract.DeductGas(*remainingGas, cost)
-		*remainingGas = gas
-		return err
+		return contract.DeductGas(env, cost)
 	}
 }
 
@@ -94,127 +109,103 @@ func countOutputAddresses(outputs []pchain.Output) uint64 {
 }
 
 // getPChainHeight returns the P-chain height committed in the block header.
-//
-//nolint:revive // General-purpose types lose the meaning of args if unused ones are removed
-func getPChainHeight(accessibleState contract.AccessibleState, caller common.Address, addr common.Address, input []byte, suppliedGas uint64, readOnly bool) ([]byte, uint64, error) {
-	remainingGas, err := contract.DeductGas(suppliedGas, GetPChainHeightGas)
-	if err != nil {
-		return nil, 0, err
+func getPChainHeight(env contract.Environment, _ []byte) ([]byte, error) {
+	if err := contract.DeductGas(env, GetPChainHeightGas); err != nil {
+		return nil, err
 	}
-	height, ok := accessibleState.GetBlockContext().PChainHeight()
+	height, ok := committedPChainHeight(env)
 	if !ok {
-		return revert(remainingGas, reasonHeightNotCommitted)
+		return revert(reasonHeightNotCommitted)
 	}
-	packed, err := PackGetPChainHeightOutput(height)
-	if err != nil {
-		return nil, remainingGas, err
-	}
-	return packed, remainingGas, nil
+	return PackGetPChainHeightOutput(height)
 }
 
 // getNativeAssetId returns the asset ID of the native token (the primary
 // network's AVAX asset ID: FLR on Flare, SGB on Songbird), the value an
 // input's or output's assetId must equal for its amount to be native funds.
 // It is a genesis constant, identical on every node.
-//
-//nolint:revive // General-purpose types lose the meaning of args if unused ones are removed
-func getNativeAssetId(accessibleState contract.AccessibleState, caller common.Address, addr common.Address, input []byte, suppliedGas uint64, readOnly bool) ([]byte, uint64, error) {
-	remainingGas, err := contract.DeductGas(suppliedGas, GetNativeAssetIdGas)
-	if err != nil {
-		return nil, 0, err
+func getNativeAssetId(env contract.Environment, _ []byte) ([]byte, error) {
+	if err := contract.DeductGas(env, GetNativeAssetIdGas); err != nil {
+		return nil, err
 	}
-	snowCtx := accessibleState.GetSnowContext()
+	snowCtx := env.SnowContext()
 	if snowCtx == nil {
-		return invalidate(accessibleState, errChainContextUnavailable)
+		return invalidate(env, errChainContextUnavailable)
 	}
-	packed, err := PackGetNativeAssetIdOutput(snowCtx.AVAXAssetID)
-	if err != nil {
-		return nil, remainingGas, err
-	}
-	return packed, remainingGas, nil
+	return PackGetNativeAssetIdOutput(snowCtx.AVAXAssetID)
 }
 
 // getBlock returns the accepted P-chain block at the requested height.
-//
-//nolint:revive // General-purpose types lose the meaning of args if unused ones are removed
-func getBlock(accessibleState contract.AccessibleState, caller common.Address, addr common.Address, input []byte, suppliedGas uint64, readOnly bool) ([]byte, uint64, error) {
-	remainingGas, err := contract.DeductGas(suppliedGas, BlockReadGas)
-	if err != nil {
-		return nil, 0, err
+func getBlock(env contract.Environment, input []byte) ([]byte, error) {
+	if err := contract.DeductGas(env, BlockReadGas); err != nil {
+		return nil, err
 	}
 	height, err := UnpackGetBlockInput(input)
 	if err != nil {
-		return revert(remainingGas, reasonInvalidInput)
+		return revert(reasonInvalidInput)
 	}
-	if reason, ok := checkBound(accessibleState, height); !ok {
-		return revert(remainingGas, reason)
+	if reason, ok := checkBound(env, height); !ok {
+		return revert(reason)
 	}
-	reader, err := pchainReader(accessibleState)
+	reader, err := pchainReader(env)
 	if err != nil {
-		return invalidate(accessibleState, err)
+		return invalidate(env, err)
 	}
 
-	blkReader, err := reader.GetBlock(height, byteCharger(&remainingGas))
+	blkReader, err := reader.GetBlock(height, byteCharger(env))
 	if err != nil {
-		return readerFailure(accessibleState, remainingGas, err)
+		return readerFailure(env, err)
 	}
 	blk := blkReader.Block()
-	packed, err := PackGetBlockOutput(GetBlockOutput{
+	return PackGetBlockOutput(GetBlockOutput{
 		BlockId:   blk.ID,
 		ParentId:  blk.ParentID,
 		Timestamp: blk.Timestamp,
 		Kind:      uint8(blk.Kind),
 		TxCount:   uint32(len(blk.Txs)),
 	})
-	if err != nil {
-		return nil, remainingGas, err
-	}
-	return packed, remainingGas, nil
 }
 
 // getTransactions returns a page of decoded transactions.
-//
-//nolint:revive // General-purpose types lose the meaning of args if unused ones are removed
-func getTransactions(accessibleState contract.AccessibleState, caller common.Address, addr common.Address, input []byte, suppliedGas uint64, readOnly bool) ([]byte, uint64, error) {
-	remainingGas, err := contract.DeductGas(suppliedGas, BlockReadGas)
-	if err != nil {
-		return nil, 0, err
+func getTransactions(env contract.Environment, input []byte) ([]byte, error) {
+	if err := contract.DeductGas(env, BlockReadGas); err != nil {
+		return nil, err
 	}
 	in, err := UnpackGetTransactionsInput(input)
 	if err != nil {
-		return revert(remainingGas, reasonInvalidInput)
+		return revert(reasonInvalidInput)
 	}
 	if in.MaxTxs > MaxTxsPerCall || in.MaxInputsPerTx > MaxInlineInputsPerTx || in.MaxOutputsPerTx > MaxInlineOutputsPerTx {
-		return revert(remainingGas, reasonPageSizeExceedsCap)
+		return revert(reasonPageSizeExceedsCap)
 	}
 	// Charge the requested page before any P-chain access (caps make the
 	// multiplication safe).
 	pageGas := uint64(in.MaxTxs)*TxGas +
 		uint64(in.MaxTxs)*uint64(in.MaxInputsPerTx)*InputGas +
 		uint64(in.MaxTxs)*uint64(in.MaxOutputsPerTx)*OutputGas
-	if remainingGas, err = contract.DeductGas(remainingGas, pageGas); err != nil {
-		return nil, 0, err
+	if err := contract.DeductGas(env, pageGas); err != nil {
+		return nil, err
 	}
-	if reason, ok := checkBound(accessibleState, in.Height); !ok {
-		return revert(remainingGas, reason)
+	if reason, ok := checkBound(env, in.Height); !ok {
+		return revert(reason)
 	}
-	reader, err := pchainReader(accessibleState)
+	reader, err := pchainReader(env)
 	if err != nil {
-		return invalidate(accessibleState, err)
+		return invalidate(env, err)
 	}
 
 	// The block is decoded and paid for once; the per-transaction input and
 	// output reads below work on that decoded block and charge only the
 	// producing transactions the inputs resolve.
-	charge := byteCharger(&remainingGas)
+	charge := byteCharger(env)
 	blkReader, err := reader.GetBlock(in.Height, charge)
 	if err != nil {
-		return readerFailure(accessibleState, remainingGas, err)
+		return readerFailure(env, err)
 	}
 	blk := blkReader.Block()
 	txCount := uint32(len(blk.Txs))
 	if in.FromIndex > txCount {
-		return revert(remainingGas, reasonTxIndexOutOfRange)
+		return revert(reasonTxIndexOutOfRange)
 	}
 
 	var (
@@ -231,67 +222,60 @@ func getTransactions(accessibleState contract.AccessibleState, caller common.Add
 		if in.MaxInputsPerTx > 0 && tx.InputCount > 0 {
 			inputs, _, err = blkReader.GetInputs(next, 0, in.MaxInputsPerTx, charge)
 			if err != nil {
-				return readerFailure(accessibleState, remainingGas, err)
+				return readerFailure(env, err)
 			}
 		}
 		var outputs []pchain.Output
 		if in.MaxOutputsPerTx > 0 && tx.OutputCount > 0 {
 			outputs, _, err = blkReader.GetOutputs(next, 0, in.MaxOutputsPerTx)
 			if err != nil {
-				return readerFailure(accessibleState, remainingGas, err)
+				return readerFailure(env, err)
 			}
 		}
 		addresses += countInputAddresses(inputs) + countOutputAddresses(outputs)
 		txs = append(txs, toTx(tx, inputs, outputs))
 	}
-	if remainingGas, err = contract.DeductGas(remainingGas, addresses*AddressGas); err != nil {
-		return nil, 0, err
+	if err := contract.DeductGas(env, addresses*AddressGas); err != nil {
+		return nil, err
 	}
 
-	packed, err := PackGetTransactionsOutput(GetTransactionsOutput{Txs: txs, NextIndex: next})
-	if err != nil {
-		return nil, remainingGas, err
-	}
-	return packed, remainingGas, nil
+	return PackGetTransactionsOutput(GetTransactionsOutput{Txs: txs, NextIndex: next})
 }
 
 // getTransactionInputs returns a page of the inputs of one transaction.
-//
-//nolint:revive // General-purpose types lose the meaning of args if unused ones are removed
-func getTransactionInputs(accessibleState contract.AccessibleState, caller common.Address, addr common.Address, input []byte, suppliedGas uint64, readOnly bool) ([]byte, uint64, error) {
-	remainingGas, err := contract.DeductGas(suppliedGas, BlockReadGas)
-	if err != nil {
-		return nil, 0, err
+func getTransactionInputs(env contract.Environment, input []byte) ([]byte, error) {
+	if err := contract.DeductGas(env, BlockReadGas); err != nil {
+		return nil, err
 	}
 	in, err := UnpackGetTransactionInputsInput(input)
 	if err != nil {
-		return revert(remainingGas, reasonInvalidInput)
+		return revert(reasonInvalidInput)
 	}
 	if in.MaxInputs > MaxInputsPerCall {
-		return revert(remainingGas, reasonPageSizeExceedsCap)
+		return revert(reasonPageSizeExceedsCap)
 	}
-	if remainingGas, err = contract.DeductGas(remainingGas, uint64(in.MaxInputs)*InputGas); err != nil {
-		return nil, 0, err
+	if err := contract.DeductGas(env, uint64(in.MaxInputs)*InputGas); err != nil {
+		return nil, err
 	}
-	if reason, ok := checkBound(accessibleState, in.Height); !ok {
-		return revert(remainingGas, reason)
+	if reason, ok := checkBound(env, in.Height); !ok {
+		return revert(reason)
 	}
-	reader, err := pchainReader(accessibleState)
+	reader, err := pchainReader(env)
 	if err != nil {
-		return invalidate(accessibleState, err)
+		return invalidate(env, err)
 	}
 
-	charge := byteCharger(&remainingGas)
+	charge := byteCharger(env)
 	blkReader, err := reader.GetBlock(in.Height, charge)
 	if err != nil {
-		return readerFailure(accessibleState, remainingGas, err)
+		return readerFailure(env, err)
 	}
 	inputs, total, err := blkReader.GetInputs(in.TxIndex, in.FromInput, in.MaxInputs, charge)
 	if err != nil {
-		return readerFailure(accessibleState, remainingGas, err)
+		return readerFailure(env, err)
 	}
-	if remainingGas, err = contract.DeductGas(remainingGas, countInputAddresses(inputs)*AddressGas); err != nil {
-		return nil, 0, err
+	if err := contract.DeductGas(env, countInputAddresses(inputs)*AddressGas); err != nil {
+		return nil, err
 	}
 
 	out := GetTransactionInputsOutput{
@@ -301,51 +285,44 @@ func getTransactionInputs(accessibleState contract.AccessibleState, caller commo
 	for i, input := range inputs {
 		out.Inputs[i] = toInput(input)
 	}
-	packed, err := PackGetTransactionInputsOutput(out)
-	if err != nil {
-		return nil, remainingGas, err
-	}
-	return packed, remainingGas, nil
+	return PackGetTransactionInputsOutput(out)
 }
 
 // getTransactionOutputs returns a page of the outputs of one transaction.
-//
-//nolint:revive // General-purpose types lose the meaning of args if unused ones are removed
-func getTransactionOutputs(accessibleState contract.AccessibleState, caller common.Address, addr common.Address, input []byte, suppliedGas uint64, readOnly bool) ([]byte, uint64, error) {
-	remainingGas, err := contract.DeductGas(suppliedGas, BlockReadGas)
-	if err != nil {
-		return nil, 0, err
+func getTransactionOutputs(env contract.Environment, input []byte) ([]byte, error) {
+	if err := contract.DeductGas(env, BlockReadGas); err != nil {
+		return nil, err
 	}
 	in, err := UnpackGetTransactionOutputsInput(input)
 	if err != nil {
-		return revert(remainingGas, reasonInvalidInput)
+		return revert(reasonInvalidInput)
 	}
 	if in.MaxOutputs > MaxOutputsPerCall {
-		return revert(remainingGas, reasonPageSizeExceedsCap)
+		return revert(reasonPageSizeExceedsCap)
 	}
-	if remainingGas, err = contract.DeductGas(remainingGas, uint64(in.MaxOutputs)*OutputGas); err != nil {
-		return nil, 0, err
+	if err := contract.DeductGas(env, uint64(in.MaxOutputs)*OutputGas); err != nil {
+		return nil, err
 	}
-	if reason, ok := checkBound(accessibleState, in.Height); !ok {
-		return revert(remainingGas, reason)
+	if reason, ok := checkBound(env, in.Height); !ok {
+		return revert(reason)
 	}
-	reader, err := pchainReader(accessibleState)
+	reader, err := pchainReader(env)
 	if err != nil {
-		return invalidate(accessibleState, err)
+		return invalidate(env, err)
 	}
 
-	blkReader, err := reader.GetBlock(in.Height, byteCharger(&remainingGas))
+	blkReader, err := reader.GetBlock(in.Height, byteCharger(env))
 	if err != nil {
-		return readerFailure(accessibleState, remainingGas, err)
+		return readerFailure(env, err)
 	}
 	// Outputs live in the decoded block, which the call has already paid
 	// for; only the returned addresses are charged on top of the page.
 	outputs, total, err := blkReader.GetOutputs(in.TxIndex, in.FromOutput, in.MaxOutputs)
 	if err != nil {
-		return readerFailure(accessibleState, remainingGas, err)
+		return readerFailure(env, err)
 	}
-	if remainingGas, err = contract.DeductGas(remainingGas, countOutputAddresses(outputs)*AddressGas); err != nil {
-		return nil, 0, err
+	if err := contract.DeductGas(env, countOutputAddresses(outputs)*AddressGas); err != nil {
+		return nil, err
 	}
 
 	out := GetTransactionOutputsOutput{
@@ -355,11 +332,7 @@ func getTransactionOutputs(accessibleState contract.AccessibleState, caller comm
 	for i, output := range outputs {
 		out.Outputs[i] = toOutput(output)
 	}
-	packed, err := PackGetTransactionOutputsOutput(out)
-	if err != nil {
-		return nil, remainingGas, err
-	}
-	return packed, remainingGas, nil
+	return PackGetTransactionOutputsOutput(out)
 }
 
 // getStakeOwner attributes a transaction to one owner the way the Flare
@@ -369,33 +342,30 @@ func getTransactionOutputs(accessibleState contract.AccessibleState, caller comm
 // P-chain address together with the C-chain (EVM) address of the same key,
 // recovered from the owner's signature on the transaction. Genesis and
 // unresolved inputs have no owner.
-//
-//nolint:revive // General-purpose types lose the meaning of args if unused ones are removed
-func getStakeOwner(accessibleState contract.AccessibleState, caller common.Address, addr common.Address, input []byte, suppliedGas uint64, readOnly bool) ([]byte, uint64, error) {
-	remainingGas, err := contract.DeductGas(suppliedGas, BlockReadGas+InputGas)
-	if err != nil {
-		return nil, 0, err
+func getStakeOwner(env contract.Environment, input []byte) ([]byte, error) {
+	if err := contract.DeductGas(env, BlockReadGas+InputGas); err != nil {
+		return nil, err
 	}
 	in, err := UnpackGetStakeOwnerInput(input)
 	if err != nil {
-		return revert(remainingGas, reasonInvalidInput)
+		return revert(reasonInvalidInput)
 	}
-	if reason, ok := checkBound(accessibleState, in.Height); !ok {
-		return revert(remainingGas, reason)
+	if reason, ok := checkBound(env, in.Height); !ok {
+		return revert(reason)
 	}
-	reader, err := pchainReader(accessibleState)
+	reader, err := pchainReader(env)
 	if err != nil {
-		return invalidate(accessibleState, err)
+		return invalidate(env, err)
 	}
 
-	charge := byteCharger(&remainingGas)
+	charge := byteCharger(env)
 	blkReader, err := reader.GetBlock(in.Height, charge)
 	if err != nil {
-		return readerFailure(accessibleState, remainingGas, err)
+		return readerFailure(env, err)
 	}
 	inputs, _, err := blkReader.GetInputs(in.TxIndex, 0, 1, charge)
 	if err != nil {
-		return readerFailure(accessibleState, remainingGas, err)
+		return readerFailure(env, err)
 	}
 
 	// A located output is not necessarily attributable: an output with
@@ -409,14 +379,14 @@ func getStakeOwner(accessibleState contract.AccessibleState, caller common.Addre
 		if len(candidates) > 0 {
 			gas += SignatureRecoveryGas
 		}
-		if remainingGas, err = contract.DeductGas(remainingGas, gas); err != nil {
-			return nil, 0, err
+		if err := contract.DeductGas(env, gas); err != nil {
+			return nil, err
 		}
 		if len(candidates) > 0 {
-			hrp := constants.GetHRP(accessibleState.GetSnowContext().NetworkID)
+			hrp := constants.GetHRP(env.SnowContext().NetworkID)
 			owner, err := smallestBech32(hrp, candidates)
 			if err != nil {
-				return invalidate(accessibleState, err)
+				return invalidate(env, err)
 			}
 			// Consensus verified the owner's signature (under either
 			// signing scheme) before accepting the transaction, so it only
@@ -430,11 +400,7 @@ func getStakeOwner(accessibleState contract.AccessibleState, caller common.Addre
 		}
 	}
 
-	packed, err := PackGetStakeOwnerOutput(out)
-	if err != nil {
-		return nil, remainingGas, err
-	}
-	return packed, remainingGas, nil
+	return PackGetStakeOwnerOutput(out)
 }
 
 // stakeOwnerCandidates returns the owners of the consumed output that signed

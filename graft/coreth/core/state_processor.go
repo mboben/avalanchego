@@ -5,7 +5,7 @@
 // upstream deleted together with the pre-SAE C-Chain VM (avalanchego v1.15.2).
 // Only the per-transaction application survives here: it is the legacy,
 // pre-Helicon transaction implementation that the SAE executor replays for
-// historical Flare/Songbird blocks (see vms/saevm/saexec/state_processor.go).
+// historical Flare/Songbird blocks (see vms/evm/saexec/state_processor.go).
 //
 // It is distributed under a license compatible with the licensing terms of the
 // original code from which it is derived.

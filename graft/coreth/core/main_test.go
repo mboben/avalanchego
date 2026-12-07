@@ -8,11 +8,10 @@ import (
 	"os"
 	"testing"
 
-	"github.com/ava-labs/avalanchego/graft/coreth/params"
 	"github.com/ava-labs/avalanchego/snow"
 	"github.com/ava-labs/avalanchego/utils/constants"
-	"github.com/ava-labs/avalanchego/vms/saevm/cchain/cparams"
-	"github.com/ava-labs/avalanchego/vms/saevm/cchain/libevm"
+	"github.com/ava-labs/avalanchego/vms/evm/imp/cchain/cparams"
+	"github.com/ava-labs/avalanchego/vms/evm/imp/cchain/libevm"
 
 	ethparams "github.com/ava-labs/libevm/params"
 )
@@ -33,9 +32,9 @@ func TestMain(m *testing.M) {
 // The SnowCtx carries a non-Flare network ID on purpose, as the config it
 // replaces did: the legacy transaction code under test keys on the chain ID.
 func testFlareChainConfig() *ethparams.ChainConfig {
-	return params.WithExtra(
+	return cparams.WithExtra(
 		&ethparams.ChainConfig{
-			ChainID:             params.FlareChainID,
+			ChainID:             cparams.FlareChainID,
 			HomesteadBlock:      big.NewInt(0),
 			DAOForkBlock:        big.NewInt(0),
 			DAOForkSupport:      true,

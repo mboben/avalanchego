@@ -57,20 +57,23 @@ func revertReason(reason string) []byte {
 	return append(append([]byte{}, errorSelector...), packed...)
 }
 
-// revert returns a Solidity revert with reason, keeping remainingGas: libevm
-// preserves the return data and the gas on vm.ErrExecutionReverted.
-func revert(remainingGas uint64, reason string) ([]byte, uint64, error) {
-	return revertReason(reason), remainingGas, vm.ErrExecutionReverted
+// revert returns a Solidity revert with reason. The gas the call has not used
+// stays with the caller: libevm preserves the return data and the remaining
+// gas on vm.ErrExecutionReverted.
+func revert(reason string) ([]byte, error) {
+	return revertReason(reason), vm.ErrExecutionReverted
 }
 
 // invalidate reports a node-local failure. It marks the whole execution as
 // invalid so that canonical execution halts loudly instead of diverging from
 // the other validators and RPC replays surface the error; it never becomes a
-// Solidity-visible revert that a daemon could swallow.
-func invalidate(accessibleState contract.AccessibleState, err error) ([]byte, uint64, error) {
+// Solidity-visible revert that a daemon could swallow. All remaining gas is
+// consumed, as for every non-revert precompile error.
+func invalidate(env contract.Environment, err error) ([]byte, error) {
 	err = fmt.Errorf("P-chain gateway: %w", err)
-	accessibleState.GetPrecompileEnv().InvalidateExecution(err)
-	return nil, 0, err
+	env.InvalidateExecution(err)
+	env.UseGas(env.Gas())
+	return nil, err
 }
 
 // readerError classifies an error returned by the P-chain reader: caller

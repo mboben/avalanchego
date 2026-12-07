@@ -76,19 +76,19 @@ func TestCostwoHeliconStakingDurations(t *testing.T) {
 
 	tests := []struct {
 		name                string
-		fork                upgradetest.Fork
+		fork                upgrade.Upgrade
 		minStakeDuration    time.Duration
 		minDelegateDuration time.Duration
 	}{
 		{
 			name:                "granite",
-			fork:                upgradetest.Granite,
+			fork:                upgrade.Granite,
 			minStakeDuration:    60 * 24 * time.Hour,
 			minDelegateDuration: 14 * 24 * time.Hour,
 		},
 		{
 			name:                "helicon",
-			fork:                upgradetest.Helicon,
+			fork:                upgrade.Helicon,
 			minStakeDuration:    7 * 24 * time.Hour,
 			minDelegateDuration: 24 * time.Hour,
 		},
@@ -113,7 +113,7 @@ func TestCostwoHeliconStakingDurations(t *testing.T) {
 	}
 
 	// Flare has no Helicon phase yet: its Granite durations still apply.
-	cfg := &config.Internal{UpgradeConfig: upgradetest.GetConfig(upgradetest.Helicon)}
+	cfg := &config.Internal{UpgradeConfig: upgradetest.GetConfig(upgrade.Helicon)}
 	s := inflationSettingsVariants.GetValue(constants.FlareID)(ts, cfg)
 	require.Equal(t, 60*24*time.Hour, s.MinStakeDuration)
 	require.Equal(t, 14*24*time.Hour, s.MinDelegateDuration)

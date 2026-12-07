@@ -16,7 +16,6 @@ import (
 	"github.com/ava-labs/avalanchego/snow/consensus/snowman/snowmantest"
 	"github.com/ava-labs/avalanchego/snow/snowtest"
 	"github.com/ava-labs/avalanchego/upgrade"
-	"github.com/ava-labs/avalanchego/upgrade/upgradetest"
 	"github.com/ava-labs/avalanchego/vms/proposervm/proposer"
 
 	statelessblock "github.com/ava-labs/avalanchego/vms/proposervm/block"
@@ -32,7 +31,7 @@ import (
 func TestPreForkChildOfZeroTimeGenesis(t *testing.T) {
 	require := require.New(t)
 
-	coreVM, _, proVM, _ := initTestProposerVM(t, upgradetest.Latest, 0, upgrade.ZeroTime)
+	coreVM, _, proVM, _ := initTestProposerVM(t, upgrade.Latest, 0, upgrade.ZeroTime)
 	defer func() {
 		require.NoError(proVM.Shutdown(t.Context()))
 	}()

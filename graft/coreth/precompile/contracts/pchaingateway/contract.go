@@ -28,9 +28,10 @@ import (
 // precompiles start at 0x0300...; the 0x0200... range is reserved for
 // upstream (coreth/subnet-evm) precompiles.
 //
-// The gateway is active from Helicon on: graft/coreth/params dispatches calls
-// to it (RulesExtra.PrecompileOverride). It keeps no state; the account itself
-// is activated by the SAE VM (vms/saevm/cchain) at the Helicon boundary.
+// The gateway is active from Helicon on: the C-Chain rules dispatch calls to
+// it (vms/evm/imp/cchain/cparams, Rules.PrecompileOverride). It keeps no
+// state; the account itself is activated by the SAE VM (vms/evm/imp/cchain)
+// at the Helicon boundary.
 var ContractAddress = common.HexToAddress("0x0300000000000000000000000000000000000000")
 
 var (

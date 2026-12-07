@@ -33,7 +33,8 @@ import (
 	"fmt"
 	"math/big"
 
-	"github.com/ava-labs/avalanchego/graft/coreth/params"
+	"github.com/ava-labs/avalanchego/upgrade"
+	"github.com/ava-labs/avalanchego/vms/evm/imp/cchain/cparams"
 	"github.com/ava-labs/libevm/common"
 	cmath "github.com/ava-labs/libevm/common/math"
 	ethcore "github.com/ava-labs/libevm/core"
@@ -376,7 +377,7 @@ func (st *StateTransition) TransitionDb() (*ExecutionResult, error) {
 		msg              = st.msg
 		sender           = vm.AccountRef(msg.From)
 		rules            = st.evm.ChainConfig().Rules(st.evm.Context.BlockNumber, true /* isMerge */, st.evm.Context.Time)
-		rulesExtra       = params.GetRulesExtra(rules)
+		rulesExtra       = cparams.GetRulesExtra(rules)
 		contractCreation = msg.To == nil
 	)
 
@@ -400,7 +401,7 @@ func (st *StateTransition) TransitionDb() (*ExecutionResult, error) {
 	}
 
 	// Check whether the init code size has been exceeded.
-	if rulesExtra.IsDurango && contractCreation && len(msg.Data) > ethparams.MaxInitCodeSize {
+	if rulesExtra.Is(upgrade.Durango) && contractCreation && len(msg.Data) > ethparams.MaxInitCodeSize {
 		return nil, fmt.Errorf("%w: code size %v limit %v", vm.ErrMaxInitCodeSizeExceeded, len(msg.Data), ethparams.MaxInitCodeSize)
 	}
 
@@ -433,9 +434,9 @@ func (st *StateTransition) TransitionDb() (*ExecutionResult, error) {
 		ret, st.gasRemaining, vmerr = st.evm.Call(sender, st.to(), msg.Data, st.gasRemaining, value)
 		if vmerr == nil && chainID != nil {
 			if isSongbird { // Songbird, Coston, Local (Songbird)
-				handleSongbirdTransitionDbContracts(st, rulesExtra.IsDurango, chainID, timestamp, msg, ret)
+				handleSongbirdTransitionDbContracts(st, rulesExtra.Is(upgrade.Durango), chainID, timestamp, msg, ret)
 			} else if isFlare { // Flare, Coston2, Local (Flare)
-				handleFlareTransitionDbContracts(st, rulesExtra.IsDurango, chainID, timestamp, msg, ret)
+				handleFlareTransitionDbContracts(st, rulesExtra.Is(upgrade.Durango), chainID, timestamp, msg, ret)
 			}
 		}
 	}
@@ -443,7 +444,7 @@ func (st *StateTransition) TransitionDb() (*ExecutionResult, error) {
 	if overflow {
 		return nil, ErrGasUintOverflow
 	}
-	gasRefund := st.refundGas(rulesExtra.IsApricotPhase1)
+	gasRefund := st.refundGas(rulesExtra.Is(upgrade.ApricotPhase1))
 
 	if vmerr == nil && IsPrioritisedContractCall(chainID, timestamp, msg.To, msg.Data, ret, st.initialGas) {
 		nominalGasUsed := ethparams.TxGas // 21000

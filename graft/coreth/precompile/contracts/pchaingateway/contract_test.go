@@ -8,16 +8,16 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"os"
 	"testing"
 
-	"github.com/ava-labs/libevm/common"
+	"github.com/ava-labs/libevm/core/types"
 	"github.com/ava-labs/libevm/core/vm"
 	"github.com/ava-labs/libevm/crypto"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/mock/gomock"
 
+	"github.com/ava-labs/avalanchego/graft/coreth/plugin/evm/customtypes"
 	"github.com/ava-labs/avalanchego/graft/coreth/precompile/contract"
-	"github.com/ava-labs/avalanchego/graft/coreth/precompile/precompiletest"
 	"github.com/ava-labs/avalanchego/ids"
 	"github.com/ava-labs/avalanchego/snow"
 	"github.com/ava-labs/avalanchego/snow/pchain"
@@ -29,6 +29,13 @@ import (
 
 	. "github.com/ava-labs/avalanchego/graft/coreth/precompile/contracts/pchaingateway"
 )
+
+// TestMain registers the libevm header extra: the gateway reads the committed
+// P-chain height from it.
+func TestMain(m *testing.M) {
+	customtypes.Register()
+	os.Exit(m.Run())
+}
 
 // fakeReader is an in-memory pchain.Reader that charges the configured
 // stored sizes exactly like the real reader: the block's bytes when it is
@@ -134,12 +141,121 @@ func (b *fakeBlockReader) GetOutputs(txIndex, from, max uint32) ([]pchain.Output
 
 // fakeEnv records execution invalidation.
 type fakeEnv struct {
-	vm.PrecompileEnvironment
 	invalidated error
 }
 
-func (e *fakeEnv) InvalidateExecution(err error) {
-	e.invalidated = err
+// gatewayTest is a test case for the gateway precompile. Upstream's
+// precompiletest harness cannot drive the gateway: its environment has a
+// fixed chain context and no block header, and the gateway reads the P-chain
+// reader from the former and the committed P-chain height from the latter.
+type gatewayTest struct {
+	Name string
+	// InputFn returns the raw input bytes to the precompile.
+	InputFn func(t testing.TB) []byte
+	// SuppliedGas is the amount of gas supplied to the precompile. Every case
+	// supplies exactly what it is charged, so none may be left afterwards.
+	SuppliedGas uint64
+	// ReadOnly is whether the precompile is called in read-only mode.
+	ReadOnly bool
+	// SetupBlockContext sets the P-chain height committed in the block
+	// header (see withBound and withoutBound); nil commits none.
+	SetupBlockContext func(*testEnv)
+	// SnowContext is the chain context; nil selects the default snowtest
+	// context, which has no P-chain reader.
+	SnowContext *snow.Context
+	// PrecompileEnv, if set, records the execution invalidation. A case that
+	// does not set it must not invalidate the execution.
+	PrecompileEnv *fakeEnv
+	// AfterHook is called after the precompile has run.
+	AfterHook func(t testing.TB)
+	// ExpectedRes is the expected raw byte result returned by the precompile.
+	ExpectedRes []byte
+	// ExpectedErr is the expected error returned by the precompile.
+	ExpectedErr error
+}
+
+func (test gatewayTest) run(t *testing.T) {
+	env := &testEnv{
+		tb:          t,
+		gas:         test.SuppliedGas,
+		readOnly:    test.ReadOnly,
+		snowContext: test.SnowContext,
+		recorder:    test.PrecompileEnv,
+	}
+	if env.snowContext == nil {
+		env.snowContext = snowtest.Context(t, snowtest.CChainID)
+	}
+	if test.SetupBlockContext != nil {
+		test.SetupBlockContext(env)
+	}
+
+	ret, err := PChainGatewayPrecompile.Run(env, test.InputFn(t))
+	require.ErrorIs(t, err, test.ExpectedErr)
+	require.Zero(t, env.Gas(), "remaining gas")
+	require.Equal(t, test.ExpectedRes, ret)
+
+	if test.AfterHook != nil {
+		test.AfterHook(t)
+	}
+}
+
+func runGatewayTests(t *testing.T, tests []gatewayTest) {
+	t.Helper()
+
+	for _, test := range tests {
+		t.Run(test.Name, test.run)
+	}
+}
+
+// testEnv is the [contract.Environment] of a gateway call: gas accounting
+// (mirroring libevm's), the block header, the chain context and execution
+// invalidation. The methods the gateway has no business calling are left to
+// the nil embedded interface, and panic.
+type testEnv struct {
+	contract.Environment
+
+	tb          testing.TB
+	gas         uint64
+	readOnly    bool
+	committed   *uint64 // P-chain height committed in the block header
+	snowContext *snow.Context
+	recorder    *fakeEnv
+}
+
+func (e *testEnv) Gas() uint64 {
+	return e.gas
+}
+
+func (e *testEnv) UseGas(gas uint64) bool {
+	if e.gas < gas {
+		return false
+	}
+	e.gas -= gas
+	return true
+}
+
+func (e *testEnv) ReadOnly() bool {
+	return e.readOnly
+}
+
+// BlockHeader returns a header carrying the committed P-chain height in its
+// extra, exactly where the SAE builder puts it.
+func (e *testEnv) BlockHeader() *types.Header {
+	return customtypes.WithHeaderExtra(
+		&types.Header{Number: big.NewInt(1)},
+		&customtypes.HeaderExtra{PChainHeight: e.committed},
+	)
+}
+
+func (e *testEnv) SnowContext() *snow.Context {
+	return e.snowContext
+}
+
+func (e *testEnv) InvalidateExecution(err error) {
+	if e.recorder == nil {
+		require.FailNowf(e.tb, "unexpected InvalidateExecution", "%v", err)
+	}
+	e.recorder.invalidated = err
 }
 
 const (
@@ -391,14 +507,16 @@ func snowContextWithReader(t testing.TB, reader pchain.Reader) *snow.Context {
 	return ctx
 }
 
-func withBound(height uint64) func(*contract.MockBlockContext) {
-	return func(mbc *contract.MockBlockContext) {
-		mbc.EXPECT().PChainHeight().Return(height, true).AnyTimes()
+// withBound commits height as the block header's P-chain height, the bound of
+// every gateway read; withoutBound leaves the header without one.
+func withBound(height uint64) func(*testEnv) {
+	return func(env *testEnv) {
+		env.committed = &height
 	}
 }
 
-func withoutBound(mbc *contract.MockBlockContext) {
-	mbc.EXPECT().PChainHeight().Return(uint64(0), false).AnyTimes()
+func withoutBound(env *testEnv) {
+	env.committed = nil
 }
 
 // mustPack returns a function that fails the test on a packing error, so that
@@ -527,7 +645,7 @@ func TestPackUnpackRoundTrips(t *testing.T) {
 }
 
 func TestGetPChainHeight(t *testing.T) {
-	tests := []precompiletest.PrecompileTest{
+	tests := []gatewayTest{
 		{
 			Name:              "returns committed height",
 			InputFn:           func(t testing.TB) []byte { return mustPack(t)(PackGetPChainHeight()) },
@@ -554,13 +672,13 @@ func TestGetPChainHeight(t *testing.T) {
 			ExpectedErr:       vm.ErrOutOfGas,
 		},
 	}
-	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
+	runGatewayTests(t, tests)
 }
 
 func TestGetNativeAssetId(t *testing.T) {
 	snowCtx := snowContextWithReader(t, newFakeReader())
 
-	tests := []precompiletest.PrecompileTest{
+	tests := []gatewayTest{
 		{
 			Name:        "returns the chain context's native asset",
 			InputFn:     func(t testing.TB) []byte { return mustPack(t)(PackGetNativeAssetId()) },
@@ -578,25 +696,22 @@ func TestGetNativeAssetId(t *testing.T) {
 			ExpectedErr: vm.ErrOutOfGas,
 		},
 	}
-	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
+	runGatewayTests(t, tests)
 }
 
 // TestGetNativeAssetIdWithoutChainContextInvalidates covers the node-local
 // failure path directly: the test harness always supplies a chain context.
 func TestGetNativeAssetIdWithoutChainContextInvalidates(t *testing.T) {
 	require := require.New(t)
-	ctrl := gomock.NewController(t)
-	env := &fakeEnv{}
-	accessibleState := contract.NewMockAccessibleState(ctrl)
-	accessibleState.EXPECT().GetSnowContext().Return(nil).AnyTimes()
-	accessibleState.EXPECT().GetPrecompileEnv().Return(env).AnyTimes()
+	recorder := &fakeEnv{}
+	env := &testEnv{tb: t, gas: GetNativeAssetIdGas + 1, readOnly: true, recorder: recorder}
 
-	input := mustPack(t)(PackGetNativeAssetId())
-	res, remainingGas, err := PChainGatewayPrecompile.Run(accessibleState, common.Address{}, ContractAddress, input, GetNativeAssetIdGas, true)
+	res, err := PChainGatewayPrecompile.Run(env, mustPack(t)(PackGetNativeAssetId()))
 	require.ErrorIs(err, ErrChainContextUnavailable)
-	require.ErrorIs(env.invalidated, ErrChainContextUnavailable)
+	require.ErrorIs(recorder.invalidated, ErrChainContextUnavailable)
 	require.Nil(res)
-	require.Zero(remainingGas)
+	// Like every non-revert precompile error, it leaves no gas.
+	require.Zero(env.Gas())
 }
 
 // TestAssetIdsAreExposed pins the asset IDs of the transfer block's import
@@ -611,7 +726,7 @@ func TestAssetIdsAreExposed(t *testing.T) {
 	importedInput := Input{UtxoTxId: byteSecond, UtxoOutputIndex: 0, AssetId: customAssetID, Amount: 990, Imported: true, Addresses: [][20]byte{}, SigIndices: []uint32{0}}
 	importedOutput := Output{Kind: uint8(pchain.OutputTransfer), AssetId: customAssetID, Amount: 990, Threshold: 1, Addresses: [][20]byte{addrB}}
 
-	tests := []precompiletest.PrecompileTest{
+	tests := []gatewayTest{
 		{
 			Name: "inline inputs and outputs of getTransactions",
 			InputFn: func(t testing.TB) []byte {
@@ -665,7 +780,7 @@ func TestAssetIdsAreExposed(t *testing.T) {
 			})),
 		},
 	}
-	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
+	runGatewayTests(t, tests)
 }
 
 func TestGetBlock(t *testing.T) {
@@ -673,7 +788,7 @@ func TestGetBlock(t *testing.T) {
 	snowCtx := snowContextWithReader(t, reader)
 	env := &fakeEnv{}
 
-	tests := []precompiletest.PrecompileTest{
+	tests := []gatewayTest{
 		{
 			Name:              "block at bound",
 			InputFn:           func(t testing.TB) []byte { return mustPack(t)(PackGetBlock(blockHeight)) },
@@ -745,7 +860,7 @@ func TestGetBlock(t *testing.T) {
 			SuppliedGas:   GetBlockGas(0),
 			ReadOnly:      true,
 			ExpectedErr:   pchain.ErrNotAccepted,
-			AfterHook: func(t testing.TB, _ contract.StateDB) {
+			AfterHook: func(t testing.TB) {
 				require.ErrorIs(t, env.invalidated, pchain.ErrNotAccepted)
 			},
 		},
@@ -760,7 +875,7 @@ func TestGetBlock(t *testing.T) {
 			ExpectedErr:       ErrPChainReaderUnavailable,
 		},
 	}
-	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
+	runGatewayTests(t, tests)
 }
 
 func TestGetTransactions(t *testing.T) {
@@ -779,7 +894,7 @@ func TestGetTransactions(t *testing.T) {
 	transfers.SetBit(transfers, int(pchain.TxBase), 1)
 	rewardValidators := new(big.Int).SetBit(big.NewInt(0), int(pchain.TxRewardValidator), 1)
 
-	tests := []precompiletest.PrecompileTest{
+	tests := []gatewayTest{
 		{
 			Name:              "whole block, all types, inline inputs",
 			InputFn:           call(GetTransactionsInput{Height: blockHeight, FromIndex: 0, MaxTxs: 32, TypeFilter: allTypes, MaxInputsPerTx: 8}),
@@ -965,7 +1080,7 @@ func TestGetTransactions(t *testing.T) {
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 	}
-	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
+	runGatewayTests(t, tests)
 }
 
 func TestGetTransactionInputs(t *testing.T) {
@@ -975,7 +1090,7 @@ func TestGetTransactionInputs(t *testing.T) {
 	call := func(in GetTransactionInputsInput) func(testing.TB) []byte {
 		return func(t testing.TB) []byte { return mustPack(t)(PackGetTransactionInputs(in)) }
 	}
-	tests := []precompiletest.PrecompileTest{
+	tests := []gatewayTest{
 		{
 			Name:              "all inputs, in canonical order",
 			InputFn:           call(GetTransactionInputsInput{Height: blockHeight, TxIndex: 0, FromInput: 0, MaxInputs: 64}),
@@ -1095,7 +1210,7 @@ func TestGetTransactionInputs(t *testing.T) {
 			})),
 		},
 	}
-	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
+	runGatewayTests(t, tests)
 }
 
 func TestGetStakeOwner(t *testing.T) {
@@ -1133,7 +1248,7 @@ func TestGetStakeOwner(t *testing.T) {
 	}
 	env := &fakeEnv{}
 
-	tests := []precompiletest.PrecompileTest{
+	tests := []gatewayTest{
 		{
 			Name:              "picks the smallest bech32 signer of the first canonical input",
 			InputFn:           call(GetStakeOwnerInput{Height: blockHeight, TxIndex: 0}),
@@ -1207,7 +1322,7 @@ func TestGetStakeOwner(t *testing.T) {
 			SuppliedGas:       GetStakeOwnerGas(0, 0),
 			ReadOnly:          true,
 			ExpectedErr:       errDatabaseCorrupted,
-			AfterHook: func(testing.TB, contract.StateDB) {
+			AfterHook: func(testing.TB) {
 				require.ErrorIs(env.invalidated, errDatabaseCorrupted)
 			},
 		},
@@ -1291,7 +1406,7 @@ func TestGetStakeOwner(t *testing.T) {
 			ExpectedErr:       vm.ErrOutOfGas,
 		},
 	}
-	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
+	runGatewayTests(t, tests)
 }
 
 func TestGetTransactionOutputs(t *testing.T) {
@@ -1303,7 +1418,7 @@ func TestGetTransactionOutputs(t *testing.T) {
 		return func(t testing.TB) []byte { return mustPack(t)(PackGetTransactionOutputs(in)) }
 	}
 
-	tests := []precompiletest.PrecompileTest{
+	tests := []gatewayTest{
 		{
 			Name:              "staker: change output then stake output",
 			InputFn:           call(GetTransactionOutputsInput{Height: blockHeight, TxIndex: 0, FromOutput: 0, MaxOutputs: 64}),
@@ -1447,12 +1562,12 @@ func TestGetTransactionOutputs(t *testing.T) {
 			SuppliedGas:       GetTransactionOutputsGas(1, 0, 0),
 			ReadOnly:          true,
 			ExpectedErr:       errDatabaseCorrupted,
-			AfterHook: func(t testing.TB, _ contract.StateDB) {
+			AfterHook: func(t testing.TB) {
 				require.ErrorIs(t, env.invalidated, errDatabaseCorrupted)
 			},
 		},
 	}
-	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
+	runGatewayTests(t, tests)
 }
 
 // errDatabaseCorrupted stands in for a node-local reader failure.

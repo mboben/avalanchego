@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ava-labs/avalanchego/graft/coreth/params"
 	"github.com/ava-labs/avalanchego/graft/evm/utils"
+	"github.com/ava-labs/avalanchego/vms/evm/imp/cchain/cparams"
 	"github.com/ava-labs/libevm/common"
 	"github.com/ava-labs/libevm/core/vm"
 	ethparams "github.com/ava-labs/libevm/params"
@@ -46,12 +46,12 @@ type AttestationVotes struct {
 
 var (
 	stateConnectorActivationVariants = utils.NewChainValue(func(uint64, common.Address) bool { return false }).
-		AddValue(params.FlareChainID, GetStateConnectorIsActivatedAndCalledFlare).
-		AddValue(params.SongbirdChainID, GetStateConnectorIsActivatedAndCalledSongbird).
-		AddValue(params.CostwoChainID, GetStateConnectorIsActivatedAndCalledCostwo).
-		AddValue(params.CostonChainID, GetStateConnectorIsActivatedAndCalledCoston).
-		AddValue(params.LocalFlareChainID, GetStateConnectorIsActivatedAndCalledLocalFlare).
-		AddValue(params.LocalChainID, GetStateConnectorIsActivatedAndCalledLocal)
+		AddValue(cparams.FlareChainID, GetStateConnectorIsActivatedAndCalledFlare).
+		AddValue(cparams.SongbirdChainID, GetStateConnectorIsActivatedAndCalledSongbird).
+		AddValue(cparams.CostwoChainID, GetStateConnectorIsActivatedAndCalledCostwo).
+		AddValue(cparams.CostonChainID, GetStateConnectorIsActivatedAndCalledCoston).
+		AddValue(cparams.LocalFlareChainID, GetStateConnectorIsActivatedAndCalledLocalFlare).
+		AddValue(cparams.LocalChainID, GetStateConnectorIsActivatedAndCalledLocal)
 )
 
 func GetStateConnectorIsActivatedAndCalled(isDurango bool, chainID *big.Int, blockTime uint64, to common.Address) bool {
@@ -110,16 +110,16 @@ func GetStateConnectorIsActivatedAndCalledCoston(blockTime uint64, to common.Add
 
 func GetStateConnectorCoinbaseSignalAddr(chainID *big.Int, blockTime uint64) common.Address {
 	switch {
-	case chainID.Cmp(params.FlareChainID) == 0 || chainID.Cmp(params.CostwoChainID) == 0 || chainID.Cmp(params.LocalFlareChainID) == 0:
+	case chainID.Cmp(cparams.FlareChainID) == 0 || chainID.Cmp(cparams.CostwoChainID) == 0 || chainID.Cmp(cparams.LocalFlareChainID) == 0:
 		return common.HexToAddress("0x00000000000000000000000000000000000DEaD1")
-	case chainID.Cmp(params.SongbirdChainID) == 0:
+	case chainID.Cmp(cparams.SongbirdChainID) == 0:
 		switch {
 		case blockTime > songbirdOct22ForkTime:
 			return common.HexToAddress("0x00000000000000000000000000000000000DEaD1")
 		default:
 			return common.HexToAddress("0x000000000000000000000000000000000000dEaD")
 		}
-	case chainID.Cmp(params.CostonChainID) == 0:
+	case chainID.Cmp(cparams.CostonChainID) == 0:
 		switch {
 		case blockTime > costonOct22ForkTime:
 			return common.HexToAddress("0x00000000000000000000000000000000000DEaD1")
@@ -164,7 +164,7 @@ func FinaliseRoundSelector(chainID *big.Int, blockTime uint64) []byte {
 // The default attestation providers for the state connector will be drawn from the top weighted/performing FTSOs.
 func GetDefaultAttestors(chainID *big.Int, blockTime uint64) []common.Address {
 	switch {
-	case chainID.Cmp(params.FlareChainID) == 0:
+	case chainID.Cmp(cparams.FlareChainID) == 0:
 		if blockTime > submitterContractActivationTimeFlare {
 			return []common.Address{
 				common.HexToAddress("0x4E07E1F3DB3Dc9BAd56Cc829747cc0148234329F"),
@@ -190,7 +190,7 @@ func GetDefaultAttestors(chainID *big.Int, blockTime uint64) []common.Address {
 				common.HexToAddress("0x5D2f75392DdDa69a2818021dd6a64937904c8352"),
 			}
 		}
-	case chainID.Cmp(params.SongbirdChainID) == 0:
+	case chainID.Cmp(cparams.SongbirdChainID) == 0:
 		switch {
 		case blockTime > submitterContractActivationTimeSongbird:
 			return []common.Address{
@@ -221,7 +221,7 @@ func GetDefaultAttestors(chainID *big.Int, blockTime uint64) []common.Address {
 				common.HexToAddress("0x0c19f3B4927abFc596353B0f9Ddad5D817736F70"),
 			}
 		}
-	case chainID.Cmp(params.CostwoChainID) == 0:
+	case chainID.Cmp(cparams.CostwoChainID) == 0:
 		return []common.Address{
 			common.HexToAddress("0x30e4b4542b4aAf615838B113f14c46dE1469212e"),
 			common.HexToAddress("0x3519E14183252794aaA52aA824f34482ef44cE1d"),
@@ -233,7 +233,7 @@ func GetDefaultAttestors(chainID *big.Int, blockTime uint64) []common.Address {
 			common.HexToAddress("0x3d895D00d2802120D39d4D2554F7ef09d6845E99"),
 			common.HexToAddress("0xc36141CFBe5Af6eB2F8b21550Ccd457DA7FaF3C6"),
 		}
-	case chainID.Cmp(params.CostonChainID) == 0:
+	case chainID.Cmp(cparams.CostonChainID) == 0:
 		switch {
 		case blockTime > costonOct22ForkTime:
 			return []common.Address{
@@ -252,7 +252,7 @@ func GetDefaultAttestors(chainID *big.Int, blockTime uint64) []common.Address {
 				common.HexToAddress("0x3a6e101103ec3d9267d08f484a6b70e1440a8255"),
 			}
 		}
-	case chainID.Cmp(params.LocalFlareChainID) == 0:
+	case chainID.Cmp(cparams.LocalFlareChainID) == 0:
 		return []common.Address{
 			common.HexToAddress("0x8db97C7cEcE249c2b98bDC0226Cc4C2A57BF52FC"), // Private key: 56289e99c94b6912bfc12adc093c9b51124f0dc54ac7a766b2bc5ccf558d8027
 		}

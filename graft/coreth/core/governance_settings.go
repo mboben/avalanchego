@@ -8,7 +8,7 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/ava-labs/avalanchego/graft/coreth/params"
+	"github.com/ava-labs/avalanchego/vms/evm/imp/cchain/cparams"
 	"github.com/ava-labs/libevm/common"
 	"github.com/ava-labs/libevm/core/vm"
 )
@@ -29,17 +29,17 @@ var (
 
 func GetGovernanceSettingIsActivatedAndCalled(chainID *big.Int, blockTime uint64, to common.Address) bool {
 	switch {
-	case chainID.Cmp(params.FlareChainID) == 0 && blockTime >= flareGovActivationTime:
+	case chainID.Cmp(cparams.FlareChainID) == 0 && blockTime >= flareGovActivationTime:
 		switch blockTime {
 		default:
 			return to == common.HexToAddress("0x1000000000000000000000000000000000000007")
 		}
-	case chainID.Cmp(params.CostwoChainID) == 0 && blockTime >= costwoGovActivationTime:
+	case chainID.Cmp(cparams.CostwoChainID) == 0 && blockTime >= costwoGovActivationTime:
 		switch blockTime {
 		default:
 			return to == common.HexToAddress("0x1000000000000000000000000000000000000007")
 		}
-	case chainID.Cmp(params.LocalFlareChainID) == 0 && blockTime >= localFlareGovActivationTime:
+	case chainID.Cmp(cparams.LocalFlareChainID) == 0 && blockTime >= localFlareGovActivationTime:
 		switch blockTime {
 		default:
 			return to == common.HexToAddress("0x1000000000000000000000000000000000000007")
@@ -51,17 +51,17 @@ func GetGovernanceSettingIsActivatedAndCalled(chainID *big.Int, blockTime uint64
 
 func GetInitialAirdropChangeIsActivatedAndCalled(chainID *big.Int, blockTime uint64, to common.Address) bool {
 	switch {
-	case chainID.Cmp(params.FlareChainID) == 0 && blockTime >= flareInitialAirdropChangeActivationTime:
+	case chainID.Cmp(cparams.FlareChainID) == 0 && blockTime >= flareInitialAirdropChangeActivationTime:
 		switch blockTime {
 		default:
 			return to == common.HexToAddress("0x4AeE563140E36abA778944E2Ca68c3988CAd5730")
 		}
-	case chainID.Cmp(params.CostwoChainID) == 0 && blockTime >= costwoInitialAirdropChangeActivationTime:
+	case chainID.Cmp(cparams.CostwoChainID) == 0 && blockTime >= costwoInitialAirdropChangeActivationTime:
 		switch blockTime {
 		default:
 			return to == common.HexToAddress("0x28561B938342efD0677f60Fd0912e1931367a612")
 		}
-	case chainID.Cmp(params.LocalFlareChainID) == 0 && blockTime >= localFlareInitialAirdropChangeActivationTime:
+	case chainID.Cmp(cparams.LocalFlareChainID) == 0 && blockTime >= localFlareInitialAirdropChangeActivationTime:
 		switch blockTime {
 		default:
 			return to == common.HexToAddress("0x1000000000000000000000000000000000000008")
@@ -73,17 +73,17 @@ func GetInitialAirdropChangeIsActivatedAndCalled(chainID *big.Int, blockTime uin
 
 func GetDistributionChangeIsActivatedAndCalled(chainID *big.Int, blockTime uint64, to common.Address) bool {
 	switch {
-	case chainID.Cmp(params.FlareChainID) == 0 && blockTime >= flareDistributionChangeActivationTime:
+	case chainID.Cmp(cparams.FlareChainID) == 0 && blockTime >= flareDistributionChangeActivationTime:
 		switch blockTime {
 		default:
 			return to == common.HexToAddress("0x4d1c42F41555Ae35DfC1819bd718f7D9Fb28abdD")
 		}
-	case chainID.Cmp(params.CostwoChainID) == 0 && blockTime >= costwoDistributionChangeActivationTime:
+	case chainID.Cmp(cparams.CostwoChainID) == 0 && blockTime >= costwoDistributionChangeActivationTime:
 		switch blockTime {
 		default:
 			return to == common.HexToAddress("0xdF1deD5f1905C5012cbeE8367e3F4849afEAE545")
 		}
-	case chainID.Cmp(params.LocalFlareChainID) == 0 && blockTime >= localFlareDistributionChangeActivationTime:
+	case chainID.Cmp(cparams.LocalFlareChainID) == 0 && blockTime >= localFlareDistributionChangeActivationTime:
 		switch blockTime {
 		default:
 			return to == common.HexToAddress("0x1000000000000000000000000000000000000009")
@@ -160,17 +160,17 @@ func UpdateDistributionAddressSelector(chainID *big.Int, blockTime uint64) []byt
 
 func NewGovernanceAddressIsPermitted(chainID *big.Int, blockTime uint64, newGovernanceAddress common.Address) bool {
 	switch {
-	case chainID.Cmp(params.FlareChainID) == 0:
+	case chainID.Cmp(cparams.FlareChainID) == 0:
 		switch {
 		default:
 			return false
 		}
-	case chainID.Cmp(params.CostwoChainID) == 0:
+	case chainID.Cmp(cparams.CostwoChainID) == 0:
 		switch {
 		default:
 			return false
 		}
-	case chainID.Cmp(params.LocalFlareChainID) == 0:
+	case chainID.Cmp(cparams.LocalFlareChainID) == 0:
 		switch {
 		case blockTime >= uint64(time.Date(2022, time.January, 1, 0, 0, 0, 0, time.UTC).Unix()):
 			return newGovernanceAddress == common.HexToAddress("0x100000000000000000000000000000000000000f")
@@ -184,21 +184,21 @@ func NewGovernanceAddressIsPermitted(chainID *big.Int, blockTime uint64, newGove
 
 func NewTimelockIsPermitted(chainID *big.Int, blockTime uint64, newTimelock uint64) bool {
 	switch {
-	case chainID.Cmp(params.FlareChainID) == 0:
+	case chainID.Cmp(cparams.FlareChainID) == 0:
 		switch {
 		case blockTime >= uint64(time.Date(2022, time.September, 9, 0, 0, 0, 0, time.UTC).Unix()):
 			return newTimelock == 3600
 		default:
 			return false
 		}
-	case chainID.Cmp(params.CostwoChainID) == 0:
+	case chainID.Cmp(cparams.CostwoChainID) == 0:
 		switch {
 		case blockTime >= uint64(time.Date(2022, time.September, 8, 0, 0, 0, 0, time.UTC).Unix()):
 			return newTimelock == 3600
 		default:
 			return false
 		}
-	case chainID.Cmp(params.LocalFlareChainID) == 0:
+	case chainID.Cmp(cparams.LocalFlareChainID) == 0:
 		switch {
 		case blockTime >= uint64(time.Date(2022, time.January, 1, 0, 0, 0, 0, time.UTC).Unix()):
 			return newTimelock == 3600
@@ -226,12 +226,12 @@ func GetDistributionContractAddress(chainID *big.Int, blockTime uint64) common.A
 
 func GetTargetAirdropContractAddress(chainID *big.Int, blockTime uint64) common.Address {
 	switch {
-	case chainID.Cmp(params.FlareChainID) == 0:
+	case chainID.Cmp(cparams.FlareChainID) == 0:
 		switch {
 		default:
 			return common.HexToAddress("0xbe653C54DF337F13Fcb726101388F4a4803049F3")
 		}
-	case chainID.Cmp(params.CostwoChainID) == 0:
+	case chainID.Cmp(cparams.CostwoChainID) == 0:
 		switch {
 		default:
 			return common.HexToAddress("0xC83Ec6a4aFf2099942836860A28C7e248Fabc32C")
@@ -243,12 +243,12 @@ func GetTargetAirdropContractAddress(chainID *big.Int, blockTime uint64) common.
 
 func GetTargetDistributionContractAddress(chainID *big.Int, blockTime uint64) common.Address {
 	switch {
-	case chainID.Cmp(params.FlareChainID) == 0:
+	case chainID.Cmp(cparams.FlareChainID) == 0:
 		switch {
 		default:
 			return common.HexToAddress("0xbe653C54DF337F13Fcb726101388F4a4803049F3")
 		}
-	case chainID.Cmp(params.CostwoChainID) == 0:
+	case chainID.Cmp(cparams.CostwoChainID) == 0:
 		switch {
 		default:
 			return common.HexToAddress("0xC83Ec6a4aFf2099942836860A28C7e248Fabc32C")

@@ -8,9 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/ava-labs/avalanchego/upgrade"
 	"github.com/ava-labs/avalanchego/upgrade/upgradetest"
 	"github.com/ava-labs/avalanchego/utils/units"
-	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -43,7 +45,7 @@ func newCalculatorsBeforeHelicon(config Config) []calculatorImplementation {
 			name: "primary_network_before_helicon",
 			calculator: NewPrimaryNetworkCalculator(
 				config,
-				upgradetest.GetConfigWithUpgradeTime(upgradetest.Helicon, heliconTime),
+				upgradetest.GetConfigWithUpgradeTime(upgrade.Helicon, heliconTime),
 			),
 		},
 	}
@@ -171,7 +173,7 @@ func TestPrimaryNetworkCalculatorHeliconRewards(t *testing.T) {
 	)
 
 	heliconTime := time.Unix(1_000_000, 0)
-	upgradeConfig := upgradetest.GetConfigWithUpgradeTime(upgradetest.Helicon, heliconTime)
+	upgradeConfig := upgradetest.GetConfigWithUpgradeTime(upgrade.Helicon, heliconTime)
 	config := defaultConfig
 
 	// Rewards are always 0 on Flare; upstream's expected values are replaced

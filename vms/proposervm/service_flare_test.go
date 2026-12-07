@@ -18,7 +18,7 @@ import (
 	"github.com/ava-labs/avalanchego/ids"
 	"github.com/ava-labs/avalanchego/snow/consensus/snowman"
 	"github.com/ava-labs/avalanchego/snow/consensus/snowman/snowmantest"
-	"github.com/ava-labs/avalanchego/upgrade/upgradetest"
+	"github.com/ava-labs/avalanchego/upgrade"
 	"github.com/ava-labs/avalanchego/vms/proposervm/block"
 
 	snowmanblock "github.com/ava-labs/avalanchego/snow/engine/snowman/block"
@@ -46,7 +46,7 @@ type proposerLookupEnv struct {
 func newProposerLookupEnv(t *testing.T) *proposerLookupEnv {
 	require := require.New(t)
 
-	coreVM, _, proVM, _ := initTestProposerVM(t, upgradetest.Latest, 0)
+	coreVM, _, proVM, _ := initTestProposerVM(t, upgrade.Latest, 0)
 	t.Cleanup(func() {
 		require.NoError(proVM.Shutdown(context.Background()))
 	})

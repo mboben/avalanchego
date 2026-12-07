@@ -17,6 +17,7 @@ go_library(
     embedsrcs = ["IPChainGateway.abi"],
     importpath = "github.com/ava-labs/avalanchego/graft/coreth/precompile/contracts/pchaingateway",
     deps = [
+        "//graft/coreth/plugin/evm/customtypes",
         "//graft/coreth/precompile/contract",
         "//ids",
         "//snow/pchain",
@@ -39,8 +40,8 @@ graft_go_test(
     ],
     embed = [":pchaingateway"],
     deps = [
+        "//graft/coreth/plugin/evm/customtypes",
         "//graft/coreth/precompile/contract",
-        "//graft/coreth/precompile/precompiletest",
         "//ids",
         "//snow",
         "//snow/pchain",
@@ -49,10 +50,9 @@ graft_go_test(
         "//utils/crypto/secp256k1",
         "//utils/formatting/address",
         "//vms/secp256k1fx",
-        "@com_github_ava_labs_libevm//common",
+        "@com_github_ava_labs_libevm//core/types",
         "@com_github_ava_labs_libevm//core/vm",
         "@com_github_ava_labs_libevm//crypto",
         "@com_github_stretchr_testify//require",
-        "@org_uber_go_mock//gomock",
     ],
 )

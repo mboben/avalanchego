@@ -8,7 +8,7 @@
 // machinery in avalanchego v1.15.2, so only the base-fee floor remains. It is
 // still consensus-relevant: the SAE VM seeds the ACP-283 minimum gas price at
 // Helicon from it on Flare-family networks (see
-// vms/saevm/cchain/dynamic.FlareInitialPriceExponent). Changing it requires a
+// vms/evm/imp/dynamic.FlareInitialPriceExponent). Changing it requires a
 // coordinated network upgrade.
 package granite
 

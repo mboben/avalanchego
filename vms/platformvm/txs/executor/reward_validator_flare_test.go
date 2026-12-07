@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ava-labs/avalanchego/ids"
-	"github.com/ava-labs/avalanchego/upgrade/upgradetest"
+	"github.com/ava-labs/avalanchego/upgrade"
 	"github.com/ava-labs/avalanchego/utils/constants"
 	"github.com/ava-labs/avalanchego/utils/units"
 	"github.com/ava-labs/avalanchego/vms/components/avax"
@@ -81,7 +81,7 @@ func TestRewardAutoRenewedValidatorTxFlareStakeLimits(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			require := require.New(t)
-			env := newEnvironment(t, upgradetest.Latest)
+			env := newEnvironment(t, upgrade.Latest)
 			env.ctx.NetworkID = constants.CostwoID
 			env.config.MaxValidatorStake = nodeMaxValidatorStake
 
@@ -130,7 +130,7 @@ func TestRewardAutoRenewedValidatorTxFlareStakeLimits(t *testing.T) {
 			require.NoError(err)
 			require.Zero(staker.PotentialReward) // Flare mints no staking rewards
 
-			diff, err := state.NewDiffOn(env.state, state.StakerAdditionAfterDeletionAllowed)
+			diff, err := state.NewDiffOn(env.state)
 			require.NoError(err)
 			diff.SetTimestamp(staker.EndTime)
 			// The shared test helper uses the node config's minimum duration.
@@ -141,9 +141,9 @@ func TestRewardAutoRenewedValidatorTxFlareStakeLimits(t *testing.T) {
 			require.NoError(diff.SetStakingInfo(staker.SubnetID, staker.NodeID, stakingInfo))
 
 			rewardTx := newRewardAutoRenewedValidatorTx(t, stakerTx.ID(), diff.GetTimestamp())
-			onCommitState, err := state.NewDiffOn(diff, state.StakerAdditionAfterDeletionAllowed)
+			onCommitState, err := state.NewDiffOn(diff)
 			require.NoError(err)
-			onAbortState, err := state.NewDiffOn(diff, state.StakerAdditionAfterDeletionAllowed)
+			onAbortState, err := state.NewDiffOn(diff)
 			require.NoError(err)
 
 			require.NoError(ProposalTx(
@@ -191,7 +191,7 @@ func addAutoRenewedValidatorUnverified(t testing.TB, env *environment, tx *platf
 	)
 	require.NoError(t, err)
 
-	diff, err := state.NewDiffOn(env.state, state.StakerAdditionAfterDeletionAllowed)
+	diff, err := state.NewDiffOn(env.state)
 	require.NoError(t, err)
 	require.NoError(t, diff.PutCurrentValidator(staker))
 	diff.AddTx(tx, status.Committed)

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"math/big"
 
-	"github.com/ava-labs/avalanchego/graft/coreth/params"
 	"github.com/ava-labs/avalanchego/graft/evm/utils"
+	"github.com/ava-labs/avalanchego/vms/evm/imp/cchain/cparams"
 	"github.com/ava-labs/libevm/common"
 )
 
@@ -17,8 +17,8 @@ const NominalGasPrice = 25 * utils.GWei
 
 var (
 	StateTransitionVariants = utils.NewChainValue(nonFlareChain).
-		AddValues([]*big.Int{params.FlareChainID, params.CostwoChainID, params.LocalFlareChainID}, stateTransitionParamsFlare).
-		AddValues([]*big.Int{params.SongbirdChainID, params.CostonChainID, params.LocalChainID}, stateTransitionParamsSongbird)
+		AddValues([]*big.Int{cparams.FlareChainID, cparams.CostwoChainID, cparams.LocalFlareChainID}, stateTransitionParamsFlare).
+		AddValues([]*big.Int{cparams.SongbirdChainID, cparams.CostonChainID, cparams.LocalChainID}, stateTransitionParamsSongbird)
 )
 
 // Chain IDs outside the Flare/Songbird families occur only in tests. Fees are

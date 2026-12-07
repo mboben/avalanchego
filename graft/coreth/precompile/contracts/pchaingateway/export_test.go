@@ -3,9 +3,9 @@
 
 package pchaingateway
 
-// Exported for the external pchaingateway_test package. The tests cannot live
-// in this package: precompiletest reaches graft/coreth/params (through the
-// C-Chain's extstate), and params dispatches calls to this package.
+// Exported for the external pchaingateway_test package, which, like the
+// tests of upstream's Warp precompile, exercises the package through its
+// public surface.
 const (
 	ReasonHeightNotCommitted    = reasonHeightNotCommitted
 	ReasonHeightAboveBound      = reasonHeightAboveBound
